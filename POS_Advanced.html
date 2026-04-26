@@ -1,0 +1,1366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sachitha Electrical POS</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap');
+        
+        :root {
+            --tw-color-primary: #0ea5e9;
+        }
+        
+        * {
+            font-family: 'Inter', system_ui, sans-serif;
+        }
+        
+        .sidebar-link {
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        
+        .sidebar-link:hover {
+            transform: translateX(4px);
+        }
+        
+        .modal {
+            animation: modalPop 0.3s ease forwards;
+        }
+        
+        @keyframes modalPop {
+            0% { opacity: 0; transform: scale(0.95); }
+            100% { opacity: 1; transform: scale(1); }
+        }
+        
+        .receipt {
+            width: 80mm;
+            max-width: 80mm;
+            margin: 0 auto;
+            background: white;
+            box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1);
+            padding: 20px;
+            font-size: 14px;
+            line-height: 1.4;
+        }
+        
+        .data-table tr.low-stock {
+            background-color: #fee2e2 !important;
+            color: #b91c1c;
+        }
+        
+        .toast {
+            animation: toastIn 0.3s ease forwards;
+        }
+        
+        @media print {
+            .no-print { display: none !important; }
+            .receipt { box-shadow: none; width: 100%; max-width: 100%; margin: 0; }
+            body * { visibility: hidden; }
+            .receipt, .receipt * { visibility: visible; }
+            .receipt { position: absolute; left: 0; top: 0; width: 100%; }
+        }
+        
+        .ai-card {
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-900">
+    <div class="flex h-screen overflow-hidden">
+        <!-- SIDEBAR -->
+        <div class="w-64 bg-white border-r border-gray-200 flex flex-col">
+            <div class="p-6 border-b border-gray-200">
+                <div class="flex items-center gap-x-3">
+                    <div class="w-9 h-9 bg-sky-500 text-white rounded-2xl flex items-center justify-center text-2xl shadow-inner">⚡</div>
+                    <div>
+                        <h1 class="text-2xl font-semibold tracking-tight">Sachitha</h1>
+                        <p class="text-xs text-sky-600 -mt-1 font-medium">ELECTRICAL</p>
+                    </div>
+                </div>
+                <p class="text-[10px] text-gray-400 mt-2">Kurana • Negombo</p>
+            </div>
+            
+            <nav class="flex-1 px-3 py-6 space-y-1">
+                <a onclick="navigateTo(0)" id="nav-0" class="sidebar-link flex items-center gap-x-3 px-4 py-3 text-gray-700 hover:bg-sky-50 rounded-3xl font-medium active">
+                    <span class="text-xl">📊</span>
+                    <span>Dashboard</span>
+                </a>
+                <a onclick="navigateTo(1)" id="nav-1" class="sidebar-link flex items-center gap-x-3 px-4 py-3 text-gray-700 hover:bg-sky-50 rounded-3xl font-medium">
+                    <span class="text-xl">🛒</span>
+                    <span>POS Terminal</span>
+                </a>
+                <a onclick="navigateTo(2)" id="nav-2" class="sidebar-link flex items-center gap-x-3 px-4 py-3 text-gray-700 hover:bg-sky-50 rounded-3xl font-medium">
+                    <span class="text-xl">📦</span>
+                    <span>Inventory</span>
+                </a>
+                <a onclick="navigateTo(3)" id="nav-3" class="sidebar-link flex items-center gap-x-3 px-4 py-3 text-gray-700 hover:bg-sky-50 rounded-3xl font-medium">
+                    <span class="text-xl">📈</span>
+                    <span>Reports &amp; Analytics</span>
+                </a>
+            </nav>
+            
+            <div class="p-4 border-t border-gray-200 mt-auto">
+                <div onclick="connectToExcel()" id="connect-btn" class="flex items-center justify-between bg-sky-50 hover:bg-sky-100 text-sky-700 px-4 py-3 rounded-3xl cursor-pointer transition-colors">
+                    <div class="flex items-center gap-x-2">
+                        <span class="text-xl">🔌</span>
+                        <div>
+                            <p class="font-medium text-sm" id="connection-status">Connect Excel</p>
+                            <p id="file-name" class="text-xs text-sky-600">No file connected</p>
+                        </div>
+                    </div>
+                    <span id="status-dot" class="w-3 h-3 bg-red-400 rounded-full animate-pulse"></span>
+                </div>
+                
+                <div class="mt-6 text-xs text-gray-400 flex items-center justify-between">
+                    <span>Offline mode enabled</span>
+                    <span onclick="saveNow()" class="text-sky-600 hover:text-sky-700 cursor-pointer flex items-center gap-x-1">
+                        💾 Save to Excel
+                    </span>
+                </div>
+            </div>
+        </div>
+        
+        <!-- MAIN CONTENT -->
+        <div class="flex-1 flex flex-col overflow-hidden">
+            
+            <!-- TOP BAR -->
+            <div class="h-14 border-b bg-white px-6 flex items-center justify-between">
+                <div class="flex items-center">
+                    <h2 id="page-title" class="font-semibold text-xl">Dashboard</h2>
+                </div>
+                
+                <div class="flex items-center gap-x-4">
+                    <div id="current-date" class="text-sm font-medium text-gray-500"></div>
+                    
+                    <div class="flex items-center bg-gray-100 rounded-3xl px-4 h-9 text-sm">
+                        <span class="text-emerald-600">●</span>
+                        <span id="store-status" class="ml-1.5 font-medium">Online • Kurana, Negombo</span>
+                    </div>
+                    
+                    <button onclick="logout()" 
+                            class="flex items-center justify-center w-9 h-9 hover:bg-gray-100 rounded-2xl text-gray-400 hover:text-gray-600 transition-colors">
+                        👤
+                    </button>
+                </div>
+            </div>
+            
+            <!-- PAGE CONTAINERS -->
+            
+            <!-- DASHBOARD -->
+            <div id="screen-0" class="flex-1 overflow-auto p-6">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div class="bg-white rounded-3xl p-6 shadow-sm">
+                        <div class="flex justify-between">
+                            <div>
+                                <p class="text-sm text-gray-500">Today's Revenue</p>
+                                <p id="today-revenue" class="text-4xl font-semibold mt-1">Rs. 0.00</p>
+                            </div>
+                            <div class="text-5xl">📅</div>
+                        </div>
+                        <p id="today-items" class="text-xs text-emerald-600 mt-6 flex items-center">0 items sold today</p>
+                    </div>
+                    
+                    <div class="bg-white rounded-3xl p-6 shadow-sm">
+                        <div class="flex justify-between">
+                            <div>
+                                <p class="text-sm text-gray-500">Low Stock Items</p>
+                                <p id="low-stock-count" class="text-4xl font-semibold mt-1 text-red-600">0</p>
+                            </div>
+                            <div class="text-5xl">⚠️</div>
+                        </div>
+                        <button onclick="navigateTo(2)" class="mt-6 text-xs font-medium text-red-600 hover:underline">View inventory →</button>
+                    </div>
+                    
+                    <div class="bg-white rounded-3xl p-6 shadow-sm">
+                        <div class="flex justify-between">
+                            <div>
+                                <p class="text-sm text-gray-500">Total Inventory Value</p>
+                                <p id="inventory-value" class="text-4xl font-semibold mt-1">Rs. 0</p>
+                            </div>
+                            <div class="text-5xl">📦</div>
+                        </div>
+                        <p class="text-xs text-gray-500 mt-6">Based on current stock × price</p>
+                    </div>
+                </div>
+                
+                <div class="mt-8">
+                    <h3 class="text-lg font-semibold mb-4">Quick Actions</h3>
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                        <div onclick="navigateTo(1)" class="bg-white hover:bg-sky-50 border border-transparent hover:border-sky-200 rounded-3xl p-6 cursor-pointer transition-all">
+                            <div class="text-4xl mb-4">🛒</div>
+                            <p class="font-semibold">Start New Sale</p>
+                            <p class="text-xs text-gray-500">POS Terminal</p>
+                        </div>
+                        <div onclick="navigateTo(2)" class="bg-white hover:bg-sky-50 border border-transparent hover:border-sky-200 rounded-3xl p-6 cursor-pointer transition-all">
+                            <div class="text-4xl mb-4">📦</div>
+                            <p class="font-semibold">Manage Inventory</p>
+                            <p class="text-xs text-gray-500">Add / Update items</p>
+                        </div>
+                        <div onclick="navigateTo(3)" class="bg-white hover:bg-sky-50 border border-transparent hover:border-sky-200 rounded-3xl p-6 cursor-pointer transition-all">
+                            <div class="text-4xl mb-4">📈</div>
+                            <p class="font-semibold">View Monthly Report</p>
+                            <p class="text-xs text-gray-500">Revenue &amp; trends</p>
+                        </div>
+                        <div onclick="generateAnnualReport()" class="bg-white hover:bg-amber-50 border border-transparent hover:border-amber-200 rounded-3xl p-6 cursor-pointer transition-all">
+                            <div class="text-4xl mb-4">📅</div>
+                            <p class="font-semibold">Year-End Summary</p>
+                            <p class="text-xs text-amber-600">Financial year ends 31 Dec</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- POS TERMINAL -->
+            <div id="screen-1" class="flex-1 overflow-hidden hidden flex flex-col">
+                <div class="flex flex-1 min-h-0">
+                    <!-- Product list -->
+                    <div class="flex-1 p-6 overflow-auto border-r">
+                        <div class="flex items-center justify-between mb-4 sticky top-0 bg-white z-10">
+                            <h3 class="font-semibold text-lg">Products</h3>
+                            <input id="pos-search" 
+                                   onkeyup="filterPOSItems()"
+                                   type="text" 
+                                   placeholder="Search item name or type..." 
+                                   class="w-80 bg-gray-100 border-0 focus:ring-2 focus:ring-sky-300 rounded-3xl px-5 py-3 text-sm outline-none">
+                        </div>
+                        
+                        <div id="pos-items-grid" class="grid grid-cols-2 md:grid-cols-3 gap-4"></div>
+                    </div>
+                    
+                    <!-- Cart -->
+                    <div class="w-96 bg-white flex flex-col">
+                        <div class="p-6 border-b">
+                            <h3 class="font-semibold flex items-center justify-between">
+                                Current Sale
+                                <span onclick="clearCart()" class="text-xs text-red-500 cursor-pointer hover:underline">Clear</span>
+                            </h3>
+                        </div>
+                        
+                        <div id="cart-list" class="flex-1 overflow-auto p-6 space-y-4"></div>
+                        
+                        <div class="p-6 border-t mt-auto">
+                            <div class="flex justify-between text-sm mb-2">
+                                <span class="text-gray-500">Subtotal</span>
+                                <span id="cart-subtotal" class="font-medium">Rs. 0.00</span>
+                            </div>
+                            <div class="flex justify-between text-xl font-semibold border-t pt-4">
+                                <span>Total</span>
+                                <span id="cart-total" class="text-sky-600">Rs. 0.00</span>
+                            </div>
+                            
+                            <button onclick="completeSale()" 
+                                    class="w-full mt-8 bg-sky-600 hover:bg-sky-700 text-white h-14 rounded-3xl text-lg font-semibold flex items-center justify-center gap-x-2 shadow-lg">
+                                <span>💳 Complete Sale &amp; Print Bill</span>
+                            </button>
+                            
+                            <p class="text-center text-xs text-gray-400 mt-4">All prices in Rs. • Cash / Card accepted</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- INVENTORY MANAGEMENT -->
+            <div id="screen-2" class="flex-1 overflow-auto hidden p-6">
+                <div class="flex items-center justify-between mb-6">
+                    <h3 class="font-semibold text-lg">Inventory Management</h3>
+                    <div class="flex items-center gap-x-3">
+                        <input id="inventory-search" 
+                               onkeyup="filterInventory()"
+                               type="text" 
+                               placeholder="Search inventory..." 
+                               class="bg-white border border-gray-200 focus:border-sky-300 rounded-3xl px-5 py-3 text-sm outline-none w-72">
+                        
+                        <button onclick="showAddItemModal()" 
+                                class="bg-emerald-600 hover:bg-emerald-700 text-white px-6 h-10 rounded-3xl text-sm font-medium flex items-center gap-x-2">
+                            <span>+</span> Add New Item
+                        </button>
+                    </div>
+                </div>
+                
+                <table class="w-full bg-white rounded-3xl overflow-hidden">
+                    <thead>
+                        <tr class="border-b text-xs font-medium text-gray-500">
+                            <th class="text-left py-5 px-6">ITEM ID</th>
+                            <th class="text-left py-5 px-6">NAME</th>
+                            <th class="text-left py-5 px-6">TYPE</th>
+                            <th class="text-right py-5 px-6">PRICE (Rs.)</th>
+                            <th class="text-right py-5 px-6">QUANTITY</th>
+                            <th class="w-28 py-5 px-6">ACTIONS</th>
+                        </tr>
+                    </thead>
+                    <tbody id="inventory-table-body" class="text-sm divide-y"></tbody>
+                </table>
+            </div>
+            
+            <!-- REPORTS &amp; ANALYTICS -->
+            <div id="screen-3" class="flex-1 overflow-auto hidden p-6">
+                <div class="flex justify-between items-baseline mb-6">
+                    <h3 class="font-semibold text-lg">Reports &amp; Analytics</h3>
+                    
+                    <div class="flex items-center gap-x-4">
+                        <select id="report-year" onchange="loadReport()" class="bg-white border border-gray-200 rounded-3xl px-4 py-2 text-sm outline-none">
+                            <!-- Populated by JS -->
+                        </select>
+                        
+                        <select id="report-month" onchange="loadReport()" class="bg-white border border-gray-200 rounded-3xl px-4 py-2 text-sm outline-none">
+                            <option value="">All months</option>
+                            <option value="0">January</option>
+                            <option value="1">February</option>
+                            <option value="2">March</option>
+                            <option value="3">April</option>
+                            <option value="4">May</option>
+                            <option value="5">June</option>
+                            <option value="6">July</option>
+                            <option value="7">August</option>
+                            <option value="8">September</option>
+                            <option value="9">October</option>
+                            <option value="10">November</option>
+                            <option value="11">December</option>
+                        </select>
+                        
+                        <button onclick="printReport()" 
+                                class="px-5 h-9 bg-white border border-gray-200 hover:bg-gray-50 text-sm font-medium rounded-3xl flex items-center gap-x-2">
+                            🖨️ Print Report
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- Annual summary -->
+                <div id="annual-summary" class="bg-gradient-to-r from-amber-50 to-white border border-amber-200 rounded-3xl p-6 mb-8 hidden">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-amber-600 font-medium text-sm">FINANCIAL YEAR ENDS 31 DECEMBER</p>
+                            <h4 id="annual-title" class="text-2xl font-semibold">2025 Annual Revenue</h4>
+                            <p id="annual-revenue" class="text-5xl font-semibold text-amber-600 mt-1">Rs. 0</p>
+                        </div>
+                        <div class="text-6xl">📊</div>
+                    </div>
+                </div>
+                
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <!-- Monthly Revenue Chart -->
+                    <div class="bg-white rounded-3xl p-6">
+                        <h4 class="font-medium mb-4">Monthly Revenue (Rs.)</h4>
+                        <canvas id="revenue-chart" height="280"></canvas>
+                    </div>
+                    
+                    <!-- Items by Type -->
+                    <div class="bg-white rounded-3xl p-6">
+                        <h4 class="font-medium mb-4">Items Sold by Type</h4>
+                        <canvas id="type-chart" height="280"></canvas>
+                    </div>
+                </div>
+                
+                <div class="mt-8 bg-white rounded-3xl p-6">
+                    <h4 class="font-medium mb-4">Recent Transactions</h4>
+                    <div id="recent-transactions" class="text-sm max-h-80 overflow-auto"></div>
+                </div>
+                
+                <!-- NEW: AI Sales Coach -->
+                <div class="mt-8 bg-white rounded-3xl p-6">
+                    <div class="flex items-center justify-between mb-4">
+                        <div class="flex items-center gap-x-2">
+                            <h4 class="font-medium">🤖 AI Sales Coach</h4>
+                            <span class="text-xs px-3 py-1 bg-sky-100 text-sky-700 rounded-3xl font-medium flex items-center">Simple AI • Offline</span>
+                        </div>
+                        <p onclick="loadReport()" class="text-xs text-sky-600 hover:text-sky-700 cursor-pointer flex items-center gap-x-1">
+                            🔄 Refresh insights
+                        </p>
+                    </div>
+                    <div id="ai-insights" class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <!-- Populated dynamically by JS -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- ADD / EDIT ITEM MODAL -->
+    <div onclick="if(event.target.id === 'add-modal')hideAddModal()" 
+         id="add-modal"
+         class="hidden fixed inset-0 bg-black/60 flex items-center justify-center z-50">
+        <div onclick="event.stopImmediatePropagation()" 
+             class="modal bg-white rounded-3xl w-full max-w-md p-8">
+            <h3 id="modal-title" class="font-semibold text-xl mb-6">Add New Item</h3>
+            
+            <div class="space-y-6">
+                <div>
+                    <label class="block text-xs font-medium text-gray-500 mb-1">ITEM ID</label>
+                    <input id="modal-id" type="text" class="w-full border border-gray-200 rounded-3xl px-5 py-4 text-sm outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-gray-500 mb-1">ITEM NAME</label>
+                    <input id="modal-name" type="text" class="w-full border border-gray-200 rounded-3xl px-5 py-4 text-sm outline-none">
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-medium text-gray-500 mb-1">TYPE</label>
+                        <input id="modal-type" type="text" placeholder="e.g. Lighting, Wiring" class="w-full border border-gray-200 rounded-3xl px-5 py-4 text-sm outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-gray-500 mb-1">PRICE (Rs.)</label>
+                        <input id="modal-price" type="number" class="w-full border border-gray-200 rounded-3xl px-5 py-4 text-sm outline-none">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-gray-500 mb-1">QUANTITY</label>
+                    <input id="modal-qty" type="number" class="w-full border border-gray-200 rounded-3xl px-5 py-4 text-sm outline-none">
+                </div>
+            </div>
+            
+            <div class="flex gap-x-3 mt-8">
+                <button onclick="hideAddModal()" 
+                        class="flex-1 py-4 text-gray-500 font-medium border border-gray-200 rounded-3xl">Cancel</button>
+                <button onclick="saveItemModal()" 
+                        class="flex-1 py-4 bg-sky-600 hover:bg-sky-700 text-white font-medium rounded-3xl">Save Item</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- BILL PREVIEW MODAL -->
+    <div onclick="if(event.target.id === 'bill-modal')hideBillModal()" 
+         id="bill-modal"
+         class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-[9999]">
+        <div class="modal bg-white rounded-3xl max-w-md w-full overflow-hidden">
+            <div class="receipt" id="bill-content">
+                <!-- Filled by JS -->
+            </div>
+            
+            <div class="p-6 flex gap-x-3 border-t no-print">
+                <button onclick="hideBillModal()" 
+                        class="flex-1 py-4 border border-gray-200 rounded-3xl font-medium">Close</button>
+                <button onclick="printCurrentBill()" 
+                        class="flex-1 py-4 bg-black text-white rounded-3xl font-medium flex items-center justify-center gap-x-2">
+                    🖨️ Print Bill
+                </button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- TOAST -->
+    <div id="toast" onclick="this.classList.add('hidden')" 
+         class="hidden fixed bottom-6 right-6 bg-gray-900 text-white text-sm px-6 py-4 rounded-3xl shadow-2xl flex items-center gap-x-3 toast">
+        <span id="toast-text"></span>
+    </div>
+    
+    <script>
+        // ================ GLOBAL VARIABLES ================
+        let workbook = null
+        let fileHandle = null
+        let inventory = []
+        let sales = []
+        let currentCart = []
+        let revenueChartInstance = null
+        let typeChartInstance = null
+        let editingItemIndex = null
+        let lastLoadedFileName = ''
+        
+        // ================ TAILWIND INIT ================
+        function initTailwind() {
+            return {
+                config(userConfig = {}) {
+                    return {
+                        configUser: userConfig,
+                        theme: {
+                            extend: {},
+                        },
+                    }
+                },
+                theme(config) {
+                    return config.theme
+                },
+            }
+        }
+        
+        // ================ UTILITY FUNCTIONS ================
+        function formatRs(amount) {
+            return 'Rs. ' + parseFloat(amount).toFixed(2)
+        }
+        
+        function showToast(message, duration = 3000) {
+            const toast = document.getElementById('toast')
+            document.getElementById('toast-text').innerHTML = message
+            toast.classList.remove('hidden')
+            setTimeout(() => {
+                toast.classList.add('hidden')
+            }, duration)
+        }
+        
+        function updateDateTime() {
+            const dateEl = document.getElementById('current-date')
+            setInterval(() => {
+                const now = new Date()
+                const options = { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }
+                dateEl.textContent = now.toLocaleDateString('en-LK', options) + ' • Sri Lanka'
+            }, 1000)
+        }
+        
+        function navigateTo(screen) {
+            // Hide all screens
+            document.querySelectorAll('[id^="screen-"]').forEach(s => s.classList.add('hidden'))
+            // Show selected
+            document.getElementById(`screen-${screen}`).classList.remove('hidden')
+            
+            // Update active nav
+            document.querySelectorAll('.sidebar-link').forEach(link => link.classList.remove('active', 'bg-sky-50', 'text-sky-700'))
+            document.getElementById(`nav-${screen}`).classList.add('active', 'bg-sky-50', 'text-sky-700')
+            
+            // Update title
+            const titles = ['Dashboard', 'POS Terminal', 'Inventory', 'Reports & Analytics']
+            document.getElementById('page-title').textContent = titles[screen]
+            
+            // Refresh data if needed
+            if (screen === 0) refreshDashboard()
+            if (screen === 3) loadReport()
+        }
+        
+        // ================ EXCEL FILE SYSTEM API ================
+        async function connectToExcel() {
+            const connectBtn = document.getElementById('connect-btn')
+            const statusDot = document.getElementById('status-dot')
+            
+            if ('showOpenFilePicker' in window) {
+                try {
+                    const pickerOptions = {
+                        types: [{
+                            description: 'Excel Workbook',
+                            accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] }
+                        }],
+                        multiple: false
+                    }
+                    const [handle] = await window.showOpenFilePicker(pickerOptions)
+                    fileHandle = handle
+                    
+                    const file = await fileHandle.getFile()
+                    lastLoadedFileName = file.name
+                    
+                    const arrayBuffer = await file.arrayBuffer()
+                    workbook = XLSX.read(arrayBuffer, { type: 'array' })
+                    
+                    // Load Inventory sheet
+                    const invSheet = workbook.Sheets['Inventory'] || workbook.Sheets[0]
+                    inventory = XLSX.utils.sheet_to_json(invSheet)
+                    
+                    // Load or create Sales sheet
+                    let salesSheet = workbook.Sheets['Sales']
+                    if (!salesSheet) {
+                        salesSheet = XLSX.utils.json_to_sheet([])
+                        XLSX.utils.book_append_sheet(workbook, salesSheet, 'Sales')
+                    }
+                    sales = XLSX.utils.sheet_to_json(salesSheet)
+                    
+                    document.getElementById('file-name').textContent = lastLoadedFileName
+                    statusDot.className = 'w-3 h-3 bg-emerald-400 rounded-full'
+                    document.getElementById('connection-status').innerHTML = `✅ Connected • ${lastLoadedFileName}`
+                    
+                    showToast('✅ Excel database connected successfully!', 2500)
+                    navigateTo(0)
+                    refreshDashboard()
+                } catch (err) {
+                    console.error(err)
+                    showToast('❌ File selection cancelled or error occurred')
+                }
+            } else {
+                // Fallback for unsupported browsers
+                const input = document.createElement('input')
+                input.type = 'file'
+                input.accept = '.xlsx'
+                input.onchange = async (e) => {
+                    const file = e.target.files[0]
+                    if (!file) return
+                    lastLoadedFileName = file.name
+                    const arrayBuffer = await file.arrayBuffer()
+                    workbook = XLSX.read(arrayBuffer, { type: 'array' })
+                    const invSheet = workbook.Sheets['Inventory'] || workbook.Sheets[0]
+                    inventory = XLSX.utils.sheet_to_json(invSheet)
+                    let salesSheet = workbook.Sheets['Sales']
+                    if (!salesSheet) {
+                        salesSheet = XLSX.utils.json_to_sheet([])
+                        XLSX.utils.book_append_sheet(workbook, salesSheet, 'Sales')
+                    }
+                    sales = XLSX.utils.sheet_to_json(salesSheet)
+                    
+                    document.getElementById('file-name').textContent = lastLoadedFileName + ' (download mode)'
+                    statusDot.className = 'w-3 h-3 bg-amber-400 rounded-full'
+                    document.getElementById('connection-status').innerHTML = `📥 Connected (download mode)`
+                    showToast('✅ Excel loaded. Changes will be saved as download.', 3000)
+                    navigateTo(0)
+                    refreshDashboard()
+                }
+                input.click()
+            }
+        }
+        
+        async function saveNow() {
+            if (!workbook) {
+                showToast('⚠️ Please connect Excel file first')
+                return
+            }
+            
+            try {
+                // Update Inventory sheet
+                const newInvSheet = XLSX.utils.json_to_sheet(inventory)
+                if (workbook.Sheets['Inventory']) {
+                    workbook.Sheets['Inventory'] = newInvSheet
+                } else {
+                    XLSX.utils.book_append_sheet(workbook, newInvSheet, 'Inventory')
+                }
+                
+                // Update Sales sheet
+                const newSalesSheet = XLSX.utils.json_to_sheet(sales)
+                if (workbook.Sheets['Sales']) {
+                    workbook.Sheets['Sales'] = newSalesSheet
+                } else {
+                    XLSX.utils.book_append_sheet(workbook, newSalesSheet, 'Sales')
+                }
+                
+                const wbout = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' })
+                const blob = new Blob([wbout], { type: 'application/octet-stream' })
+                
+                if (fileHandle) {
+                    // Write using File System Access API
+                    const writable = await fileHandle.createWritable()
+                    await writable.write(blob)
+                    await writable.close()
+                    showToast('💾 Saved to Excel file on disk')
+                } else {
+                    // Download fallback
+                    const url = URL.createObjectURL(blob)
+                    const a = document.createElement('a')
+                    a.href = url
+                    a.download = lastLoadedFileName || 'pos_database.xlsx'
+                    a.click()
+                    URL.revokeObjectURL(url)
+                    showToast('📤 Excel file downloaded with latest updates')
+                }
+                
+                refreshDashboard()
+            } catch (e) {
+                console.error(e)
+                showToast('❌ Could not save. Please try again.')
+            }
+        }
+        
+        // ================ DASHBOARD ================
+        function refreshDashboard() {
+            if (!inventory.length) return
+            
+            // Inventory value
+            let totalValue = 0
+            inventory.forEach(item => {
+                totalValue += (parseFloat(item.Price) || 0) * (parseFloat(item.Quantity) || 0)
+            })
+            document.getElementById('inventory-value').textContent = formatRs(totalValue)
+            
+            // Low stock count
+            const lowStock = inventory.filter(i => parseFloat(i.Quantity) <= 2).length
+            document.getElementById('low-stock-count').innerHTML = `${lowStock} <span class="text-base font-normal text-red-500">items need reorder</span>`
+            
+            // Today's revenue & items
+            const today = new Date().toISOString().split('T')[0]
+            let todayRevenue = 0
+            let todayItemsSold = 0
+            
+            sales.forEach(s => {
+                if (s.Date && s.Date.startsWith(today)) {
+                    todayRevenue += parseFloat(s.Total) || 0
+                    todayItemsSold += parseFloat(s.QtySold) || 0
+                }
+            })
+            
+            document.getElementById('today-revenue').textContent = formatRs(todayRevenue)
+            document.getElementById('today-items').innerHTML = `<span class="font-medium">${todayItemsSold}</span> items sold today`
+        }
+        
+        // ================ POS TERMINAL ================
+        function renderPOSItems(filteredInventory) {
+            const container = document.getElementById('pos-items-grid')
+            container.innerHTML = ''
+            
+            filteredInventory.forEach((item, index) => {
+                const qty = parseFloat(item.Quantity) || 0
+                const isLow = qty <= 2
+                
+                const card = document.createElement('div')
+                card.className = `bg-white border ${isLow ? 'border-red-300' : 'border-gray-100'} hover:border-sky-300 rounded-3xl p-4 cursor-pointer transition-all active:scale-95`
+                card.innerHTML = `
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <div class="font-medium">${item.Name}</div>
+                            <div class="text-xs text-gray-500">${item.Type}</div>
+                            <div class="text-xs mt-2 ${isLow ? 'text-red-600' : 'text-emerald-600'}">${isLow ? '⚠️ Only ' + qty + ' left' : qty + ' in stock'}</div>
+                        </div>
+                        <div class="text-right">
+                            <div class="font-semibold text-lg">${formatRs(item.Price)}</div>
+                            <button onclick="event.stopImmediatePropagation();addToCart(${index});" 
+                                    class="mt-3 text-xs bg-sky-600 text-white px-5 py-1 rounded-3xl hover:bg-sky-700">Add</button>
+                        </div>
+                    </div>
+                `
+                container.appendChild(card)
+            })
+            
+            if (!filteredInventory.length) {
+                container.innerHTML = `<div class="col-span-full text-center py-12 text-gray-400">No items found</div>`
+            }
+        }
+        
+        function filterPOSItems() {
+            const term = document.getElementById('pos-search').value.toLowerCase().trim()
+            if (!inventory.length) return
+            const filtered = inventory.filter(item => 
+                (item.Name && item.Name.toLowerCase().includes(term)) ||
+                (item.Type && item.Type.toLowerCase().includes(term))
+            )
+            renderPOSItems(filtered)
+        }
+        
+        function addToCart(globalIndex) {
+            const item = inventory[globalIndex]
+            if (!item) return
+            
+            // Check stock
+            if (parseFloat(item.Quantity) < 1) {
+                showToast('❌ Out of stock!', 2000)
+                return
+            }
+            
+            // Find in cart
+            const existing = currentCart.find(cartItem => cartItem.ItemID === item.ItemID)
+            
+            if (existing) {
+                existing.qty++
+            } else {
+                currentCart.push({
+                    ...item,
+                    qty: 1
+                })
+            }
+            
+            renderCart()
+        }
+        
+        function renderCart() {
+            const container = document.getElementById('cart-list')
+            container.innerHTML = ''
+            
+            let subtotal = 0
+            
+            currentCart.forEach((cartItem, i) => {
+                const lineTotal = parseFloat(cartItem.Price) * cartItem.qty
+                subtotal += lineTotal
+                
+                const div = document.createElement('div')
+                div.className = 'flex gap-x-4 bg-gray-50 rounded-2xl p-4'
+                div.innerHTML = `
+                    <div class="flex-1">
+                        <div class="font-medium">${cartItem.Name}</div>
+                        <div class="text-xs text-gray-500">${cartItem.Type}</div>
+                        <div class="flex justify-between mt-2">
+                            <div>
+                                <span onclick="changeCartQty(${i}, -1)" class="cursor-pointer text-xl leading-none text-gray-400 hover:text-red-500">-</span>
+                                <span class="mx-3 font-semibold">${cartItem.qty}</span>
+                                <span onclick="changeCartQty(${i}, 1)" class="cursor-pointer text-xl leading-none text-gray-400 hover:text-emerald-500">+</span>
+                            </div>
+                            <div class="text-right font-medium">${formatRs(lineTotal)}</div>
+                        </div>
+                    </div>
+                    <button onclick="removeFromCart(${i});" class="text-red-400 hover:text-red-600 text-2xl leading-none self-center">×</button>
+                `
+                container.appendChild(div)
+            })
+            
+            if (!currentCart.length) {
+                container.innerHTML = `<div class="h-full flex flex-col items-center justify-center text-center text-gray-400"><div class="text-6xl mb-3">🛒</div><p class="font-medium">Your cart is empty</p><p class="text-xs">Add products from the left</p></div>`
+            }
+            
+            document.getElementById('cart-subtotal').textContent = formatRs(subtotal)
+            document.getElementById('cart-total').innerHTML = `<span class="text-3xl">${formatRs(subtotal)}</span>`
+        }
+        
+        function changeCartQty(index, change) {
+            const item = currentCart[index]
+            if (!item) return
+            
+            item.qty += change
+            
+            if (item.qty < 1) item.qty = 1
+            
+            // Check against stock
+            const originalItem = inventory.find(i => i.ItemID === item.ItemID)
+            if (originalItem && item.qty > parseFloat(originalItem.Quantity)) {
+                item.qty = parseFloat(originalItem.Quantity)
+                showToast('⚠️ Not enough stock!', 1500)
+            }
+            
+            renderCart()
+        }
+        
+        function removeFromCart(index) {
+            currentCart.splice(index, 1)
+            renderCart()
+        }
+        
+        function clearCart() {
+            currentCart = []
+            renderCart()
+        }
+        
+        async function completeSale() {
+            if (!currentCart.length) {
+                showToast('Cart is empty!')
+                return
+            }
+            
+            let total = 0
+            const transactionDate = new Date().toISOString().split('T')[0] + ' ' + new Date().toLocaleTimeString('en-LK', { hour: '2-digit', minute: '2-digit' })
+            
+            // Process each cart item
+            for (let cartItem of currentCart) {
+                const originalIndex = inventory.findIndex(i => i.ItemID === cartItem.ItemID)
+                if (originalIndex === -1) continue
+                
+                // Reduce stock
+                inventory[originalIndex].Quantity = parseFloat(inventory[originalIndex].Quantity) - cartItem.qty
+                
+                // Log sale
+                const lineTotal = parseFloat(cartItem.Price) * cartItem.qty
+                total += lineTotal
+                
+                sales.unshift({
+                    TransactionID: 'TX-' + Date.now(),
+                    Date: transactionDate,
+                    ItemID: cartItem.ItemID,
+                    ItemName: cartItem.Name,
+                    Type: cartItem.Type,
+                    QtySold: cartItem.qty,
+                    Price: cartItem.Price,
+                    Total: lineTotal
+                })
+                
+                // Check low stock and alert
+                if (parseFloat(inventory[originalIndex].Quantity) <= 2) {
+                    showToast(`⚠️ Please reorder <strong>${cartItem.Name}</strong> — only ${inventory[originalIndex].Quantity} left!`, 4500)
+                }
+            }
+            
+            // Save automatically
+            await saveNow()
+            
+            // Show bill
+            showBillModal(currentCart, total, transactionDate)
+            
+            // Clear cart
+            currentCart = []
+            renderCart()
+            
+            // Refresh other screens
+            refreshDashboard()
+            if (!document.getElementById('screen-2').classList.contains('hidden')) renderInventoryTable()
+        }
+        
+        function showBillModal(cart, total, transactionDate) {
+            const modal = document.getElementById('bill-modal')
+            const content = document.getElementById('bill-content')
+            
+            let itemsHTML = ''
+            cart.forEach(item => {
+                const line = parseFloat(item.Price) * item.qty
+                itemsHTML += `
+                    <div class="flex justify-between py-1 border-b border-dashed">
+                        <div>
+                            <div>${item.Name}</div>
+                            <div class="text-xs text-gray-500">${item.qty} × Rs. ${parseFloat(item.Price).toFixed(2)}</div>
+                        </div>
+                        <div class="font-medium">${formatRs(line)}</div>
+                    </div>
+                `
+            })
+            
+            content.innerHTML = `
+                <div class="text-center mb-4">
+                    <div class="mx-auto w-12 h-12 bg-sky-100 text-sky-600 rounded-2xl flex items-center justify-center text-3xl mb-2">⚡</div>
+                    <h1 class="text-2xl font-semibold tracking-tighter">Sachitha Electrical</h1>
+                    <p class="text-xs text-gray-600">Kurana, Negombo</p>
+                    <p class="text-[10px] text-gray-400 mt-px">${transactionDate}</p>
+                </div>
+                
+                <div class="border-t border-b py-4 text-sm">
+                    ${itemsHTML}
+                </div>
+                
+                <div class="flex justify-between pt-4 text-lg font-semibold">
+                    <div>Total</div>
+                    <div>${formatRs(total)}</div>
+                </div>
+                
+                <div class="text-center text-xs text-gray-400 mt-6 border-t pt-4">Thank you for your purchase!<br>Powered by Sachitha POS</div>
+                <div class="text-[10px] text-center text-gray-300 mt-2">Bill #${Date.now()}</div>
+            `
+            modal.classList.remove('hidden')
+            modal.classList.add('flex')
+        }
+        
+        function hideBillModal() {
+            const modal = document.getElementById('bill-modal')
+            modal.classList.add('hidden')
+            modal.classList.remove('flex')
+        }
+        
+        function printCurrentBill() {
+            window.print()
+            setTimeout(hideBillModal, 800)
+        }
+        
+        // ================ INVENTORY ================
+        function renderInventoryTable(filtered = null) {
+            const tbody = document.getElementById('inventory-table-body')
+            tbody.innerHTML = ''
+            
+            const list = filtered || inventory
+            
+            list.forEach((item, index) => {
+                const qty = parseFloat(item.Quantity) || 0
+                const isLow = qty <= 2
+                
+                const row = document.createElement('tr')
+                row.className = isLow ? 'data-table low-stock' : ''
+                row.innerHTML = `
+                    <td class="px-6 py-5">${item.ItemID || '—'}</td>
+                    <td class="px-6 py-5 font-medium">${item.Name}</td>
+                    <td class="px-6 py-5 text-gray-500">${item.Type || '—'}</td>
+                    <td class="px-6 py-5 text-right font-medium">${formatRs(item.Price)}</td>
+                    <td class="px-6 py-5 text-right font-semibold ${isLow ? 'text-red-600' : ''}">${qty}</td>
+                    <td class="px-6 py-5">
+                        <div class="flex gap-x-2">
+                            <button onclick="editItem(${index});" class="text-xs px-3 py-1 bg-gray-100 hover:bg-gray-200 rounded-2xl">Edit</button>
+                            <button onclick="deleteItem(${index});" class="text-xs px-3 py-1 bg-red-100 hover:bg-red-200 text-red-600 rounded-2xl">Delete</button>
+                        </div>
+                    </td>
+                `
+                tbody.appendChild(row)
+            })
+            
+            if (!list.length) {
+                tbody.innerHTML = `<tr><td colspan="6" class="text-center py-12 text-gray-400">No inventory items yet</td></tr>`
+            }
+        }
+        
+        function filterInventory() {
+            const term = document.getElementById('inventory-search').value.toLowerCase()
+            const filtered = inventory.filter(item => 
+                (item.Name && item.Name.toLowerCase().includes(term)) ||
+                (item.Type && item.Type.toLowerCase().includes(term))
+            )
+            renderInventoryTable(filtered)
+        }
+        
+        function showAddItemModal(editItem = null) {
+            editingItemIndex = editItem !== null ? editItem : null
+            const modal = document.getElementById('add-modal')
+            document.getElementById('modal-title').textContent = editingItemIndex !== null ? 'Edit Item' : 'Add New Item'
+            
+            if (editingItemIndex !== null) {
+                const item = inventory[editingItemIndex]
+                document.getElementById('modal-id').value = item.ItemID || ''
+                document.getElementById('modal-name').value = item.Name || ''
+                document.getElementById('modal-type').value = item.Type || ''
+                document.getElementById('modal-price').value = item.Price || ''
+                document.getElementById('modal-qty').value = item.Quantity || ''
+            } else {
+                document.getElementById('modal-id').value = ''
+                document.getElementById('modal-name').value = ''
+                document.getElementById('modal-type').value = ''
+                document.getElementById('modal-price').value = ''
+                document.getElementById('modal-qty').value = ''
+            }
+            
+            modal.classList.remove('hidden')
+            modal.classList.add('flex')
+        }
+        
+        function hideAddModal() {
+            const modal = document.getElementById('add-modal')
+            modal.classList.add('hidden')
+            modal.classList.remove('flex')
+            editingItemIndex = null
+        }
+        
+        function saveItemModal() {
+            const id = document.getElementById('modal-id').value.trim()
+            const name = document.getElementById('modal-name').value.trim()
+            const type = document.getElementById('modal-type').value.trim()
+            const price = parseFloat(document.getElementById('modal-price').value) || 0
+            let qty = parseFloat(document.getElementById('modal-qty').value) || 0
+            
+            if (!name || !type || price <= 0) {
+                showToast('❌ Please fill all required fields')
+                return
+            }
+            
+            if (editingItemIndex !== null) {
+                // Update existing
+                inventory[editingItemIndex].ItemID = id
+                inventory[editingItemIndex].Name = name
+                inventory[editingItemIndex].Type = type
+                inventory[editingItemIndex].Price = price
+                inventory[editingItemIndex].Quantity = qty
+                
+                if (qty <= 2) {
+                    showToast(`⚠️ ${name} is now low stock!`)
+                }
+            } else {
+                // Add new
+                inventory.unshift({
+                    ItemID: id || ('ITEM-' + Date.now().toString().slice(-6)),
+                    Name: name,
+                    Type: type,
+                    Price: price,
+                    Quantity: qty
+                })
+            }
+            
+            hideAddModal()
+            renderInventoryTable()
+            saveNow()
+            refreshDashboard()
+            showToast(editingItemIndex !== null ? '✅ Item updated' : '✅ New item added')
+        }
+        
+        function editItem(index) {
+            showAddItemModal(index)
+        }
+        
+        function deleteItem(index) {
+            if (confirm('Delete this inventory item permanently?')) {
+                inventory.splice(index, 1)
+                renderInventoryTable()
+                saveNow()
+                refreshDashboard()
+                showToast('🗑️ Item deleted')
+            }
+        }
+        
+        // ================ REPORTS + SIMPLE AI MODEL ================
+        function populateYearSelector() {
+            const select = document.getElementById('report-year')
+            const years = new Set()
+            sales.forEach(s => {
+                if (s.Date) {
+                    const year = new Date(s.Date).getFullYear()
+                    if (year) years.add(year)
+                }
+            })
+            const currentYear = new Date().getFullYear()
+            years.add(currentYear)
+            
+            select.innerHTML = ''
+            Array.from(years).sort().reverse().forEach(y => {
+                const opt = document.createElement('option')
+                opt.value = y
+                opt.textContent = y
+                select.appendChild(opt)
+            })
+        }
+        
+        // SIMPLE AI MODEL - Rule-based insights for highest & slow movers
+        function generateAIInsights(filteredSales) {
+            const container = document.getElementById('ai-insights')
+            container.innerHTML = ''
+            
+            if (!filteredSales || filteredSales.length === 0) {
+                container.innerHTML = `
+                    <div class="col-span-2 bg-gray-50 rounded-3xl p-12 text-center">
+                        <div class="text-6xl mb-4">📉</div>
+                        <p class="font-medium text-gray-400">No sales data yet in this period</p>
+                        <p class="text-xs text-gray-500 mt-2">Complete a few sales to unlock AI suggestions</p>
+                    </div>`
+                return
+            }
+            
+            // 1. Build item statistics
+            const itemStats = {}
+            filteredSales.forEach(s => {
+                const name = (s.ItemName || s.Name || 'Unknown').trim()
+                if (!itemStats[name]) {
+                    itemStats[name] = {
+                        qty: 0,
+                        revenue: 0,
+                        type: s.Type || 'Other',
+                        count: 0
+                    }
+                }
+                itemStats[name].qty += parseFloat(s.QtySold) || 0
+                itemStats[name].revenue += parseFloat(s.Total) || 0
+                itemStats[name].count++
+            })
+            
+            // Convert to array
+            let statsArray = Object.entries(itemStats).map(([name, data]) => ({
+                name,
+                ...data
+            }))
+            
+            // Highest movers (top 3 by quantity sold)
+            const highestMovers = [...statsArray]
+                .sort((a, b) => b.qty - a.qty)
+                .slice(0, 3)
+            
+            // Slow movers (bottom 3 by quantity sold)
+            const slowMovers = [...statsArray]
+                .sort((a, b) => a.qty - b.qty)
+                .slice(0, 3)
+            
+            // Unsold inventory items (zero sales this period)
+            const soldNames = new Set(statsArray.map(i => i.name.toLowerCase()))
+            const unsoldItems = inventory.filter(i => {
+                return i.Name && parseFloat(i.Quantity) > 0 && !soldNames.has(i.Name.toLowerCase())
+            })
+            
+            // === TOP MOVERS CARD ===
+            let topHTML = `
+            <div class="ai-card bg-emerald-50 border border-emerald-200 rounded-3xl p-6">
+                <div class="flex items-center justify-between mb-4">
+                    <span class="font-semibold text-emerald-700 flex items-center gap-x-2">🚀 Highest Movers</span>
+                    <span class="text-xs bg-emerald-200 text-emerald-700 px-3 py-1 rounded-3xl">Top performers</span>
+                </div>`
+            
+            highestMovers.forEach(item => {
+                topHTML += `
+                <div class="flex justify-between items-baseline py-2 border-b last:border-none">
+                    <div>
+                        <span class="font-medium">${item.name}</span>
+                        <span class="text-xs ml-2 text-emerald-600">(${item.type})</span>
+                    </div>
+                    <div class="text-right">
+                        <span class="font-semibold">${item.qty} units</span>
+                        <div class="text-xs text-emerald-600">${formatRs(item.revenue)}</div>
+                    </div>
+                </div>`
+            })
+            
+            // AI suggestion for top movers
+            const avgTopQty = highestMovers.length ? highestMovers.reduce((sum, i) => sum + i.qty, 0) / highestMovers.length : 0
+            let topSuggestion = 'Consider increasing stock levels by 20-30% to avoid stock-outs.'
+            if (avgTopQty > 30) topSuggestion = 'Excellent! Create combo bundles with slower items to cross-sell.'
+            
+            topHTML += `
+                <div class="mt-6 bg-white rounded-2xl p-4 text-xs text-emerald-700">
+                    💡 <strong>AI Suggestion:</strong> ${topSuggestion}<br>
+                    <span class="text-emerald-600">Promote these on the shop floor and social media.</span>
+                </div>
+            </div>`
+            
+            // === SLOW MOVERS CARD ===
+            let slowHTML = `
+            <div class="ai-card bg-amber-50 border border-amber-200 rounded-3xl p-6">
+                <div class="flex items-center justify-between mb-4">
+                    <span class="font-semibold text-amber-700 flex items-center gap-x-2">🐢 Slow Movers</span>
+                    <span class="text-xs bg-amber-200 text-amber-700 px-3 py-1 rounded-3xl">Needs action</span>
+                </div>`
+            
+            slowMovers.forEach(item => {
+                slowHTML += `
+                <div class="flex justify-between items-baseline py-2 border-b last:border-none">
+                    <div>
+                        <span class="font-medium">${item.name}</span>
+                        <span class="text-xs ml-2 text-amber-600">(${item.type})</span>
+                    </div>
+                    <div class="text-right">
+                        <span class="font-semibold">${item.qty} units</span>
+                        <div class="text-xs text-amber-600">${formatRs(item.revenue)}</div>
+                    </div>
+                </div>`
+            })
+            
+            if (unsoldItems.length > 0) {
+                slowHTML += `<div class="mt-2 text-xs text-amber-600">+ ${unsoldItems.length} items in inventory with ZERO sales this period</div>`
+            }
+            
+            // AI suggestion for slow movers
+            let slowSuggestion = 'Run a 10-20% flash discount or bundle these with your highest movers.'
+            if (unsoldItems.length > 3) slowSuggestion = 'High stock + low sales detected. Consider clearance sale or repositioning in store.'
+            
+            slowHTML += `
+                <div class="mt-6 bg-white rounded-2xl p-4 text-xs text-amber-700">
+                    💡 <strong>AI Suggestion:</strong> ${slowSuggestion}<br>
+                    <span class="text-amber-600">Review pricing, shelf placement, or run targeted promotions.</span>
+                </div>
+            </div>`
+            
+            // Render both cards
+            container.innerHTML = topHTML + slowHTML
+            
+            // Optional third insight if many unsold
+            if (unsoldItems.length > 5) {
+                const extra = document.createElement('div')
+                extra.className = 'md:col-span-2 mt-6 text-center text-xs bg-amber-50 border border-amber-200 rounded-3xl p-4 text-amber-700'
+                extra.innerHTML = `📌 <strong>AI Alert:</strong> ${unsoldItems.length} items are sitting idle. Consider a full inventory audit or seasonal promotion campaign.`
+                container.appendChild(extra)
+            }
+        }
+        
+        function loadReport() {
+            populateYearSelector()
+            
+            const year = parseInt(document.getElementById('report-year').value) || new Date().getFullYear()
+            const month = parseInt(document.getElementById('report-month').value)
+            
+            // Filter sales for the year
+            let yearSales = sales.filter(s => {
+                if (!s.Date) return false
+                return new Date(s.Date).getFullYear() === year
+            })
+            
+            // Monthly revenue
+            const monthlyRevenue = Array(12).fill(0)
+            yearSales.forEach(s => {
+                const d = new Date(s.Date)
+                const m = d.getMonth()
+                monthlyRevenue[m] += parseFloat(s.Total) || 0
+            })
+            
+            // Destroy old charts
+            if (revenueChartInstance) revenueChartInstance.destroy()
+            if (typeChartInstance) typeChartInstance.destroy()
+            
+            // Revenue Chart
+            const ctx1 = document.getElementById('revenue-chart')
+            revenueChartInstance = new Chart(ctx1, {
+                type: 'bar',
+                data: {
+                    labels: ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],
+                    datasets: [{
+                        label: `Revenue ${year} (Rs.)`,
+                        data: monthlyRevenue,
+                        backgroundColor: '#0ea5e9',
+                        borderColor: '#0ea5e9',
+                        borderWidth: 2,
+                        borderRadius: 6,
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: { beginAtZero: true, ticks: { callback: v => 'Rs. ' + v } }
+                    }
+                }
+            })
+            
+            // Filtered for month (used by type chart + AI)
+            let filteredTypeSales = yearSales
+            if (month !== '' && !isNaN(month)) {
+                filteredTypeSales = yearSales.filter(s => new Date(s.Date).getMonth() === month)
+            }
+            
+            // Type chart
+            let typeData = {}
+            filteredTypeSales.forEach(s => {
+                const t = s.Type || 'Other'
+                if (!typeData[t]) typeData[t] = 0
+                typeData[t] += parseFloat(s.Total) || 0
+            })
+            
+            const ctx2 = document.getElementById('type-chart')
+            typeChartInstance = new Chart(ctx2, {
+                type: 'pie',
+                data: {
+                    labels: Object.keys(typeData),
+                    datasets: [{
+                        data: Object.values(typeData),
+                        backgroundColor: ['#0ea5e9','#22d3ee','#06b67f','#eab308','#ec4899'],
+                        borderWidth: 3,
+                        borderColor: '#fff'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'bottom' }
+                    }
+                }
+            })
+            
+            // Annual summary
+            const annualTotal = yearSales.reduce((sum, s) => sum + (parseFloat(s.Total) || 0), 0)
+            const annualDiv = document.getElementById('annual-summary')
+            annualDiv.classList.remove('hidden')
+            document.getElementById('annual-title').textContent = `${year} Annual Revenue`
+            document.getElementById('annual-revenue').textContent = formatRs(annualTotal)
+            
+            // Recent transactions
+            const recentHTML = yearSales.slice(0, 12).map(s => `
+                <div class="flex justify-between py-3 border-b last:border-none text-xs">
+                    <div>
+                        <span class="font-medium">${s.ItemName}</span>
+                        <span class="text-gray-400 ml-2">${s.Date}</span>
+                    </div>
+                    <div class="font-medium">${formatRs(s.Total)}</div>
+                </div>
+            `).join('')
+            
+            document.getElementById('recent-transactions').innerHTML = recentHTML || `<p class="py-8 text-center text-gray-400">No transactions yet for this period</p>`
+            
+            // === CALL SIMPLE AI MODEL ===
+            generateAIInsights(filteredTypeSales)
+            
+            // Year end note
+            if (new Date().getMonth() === 11 && year === new Date().getFullYear()) {
+                showToast('🎉 Financial year ending soon! Full annual report + AI insights ready.', 4000)
+            }
+        }
+        
+        function printReport() {
+            const originalContent = document.body.innerHTML
+            const reportSection = document.getElementById('screen-3').innerHTML
+            
+            document.body.innerHTML = `
+                <div style="padding:40px;font-family:Inter,sans-serif">
+                    <h1 style="text-align:center;margin-bottom:30px">Sachitha Electrical — Monthly &amp; Annual Report with AI Insights</h1>
+                    ${reportSection}
+                </div>
+            `
+            window.print()
+            setTimeout(() => location.reload(), 100)
+        }
+        
+        function generateAnnualReport() {
+            navigateTo(3)
+            const yearSelect = document.getElementById('report-year')
+            if (yearSelect.options.length) {
+                yearSelect.value = new Date().getFullYear()
+            }
+            loadReport()
+            document.getElementById('annual-summary').scrollIntoView({ behavior: 'smooth' })
+        }
+        
+        // ================ START THE APP ================
+        function initApp() {
+            initTailwind().config()
+            updateDateTime()
+            
+            console.log('%c✅ Sachitha Electrical POS System ready with AI Sales Coach!', 'color:#0ea5e9;font-weight:600')
+            console.log('%c🤖 Simple AI model added to Reports → analyzes highest & slow movers and gives actionable suggestions', 'color:#64748b;font-size:10px')
+            
+            navigateTo(0)
+            
+            // Auto-check low stock
+            setInterval(() => {
+                if (inventory.length && !document.getElementById('screen-2').classList.contains('hidden')) {
+                    renderInventoryTable()
+                }
+            }, 30000)
+            
+            showToast('👋 Welcome to Sachitha Electrical POS<br><span class="text-xs opacity-70">Now with offline AI sales insights!</span>', 2800)
+        }
+        
+        window.onload = initApp
+    </script>
+</body>
+</html>
